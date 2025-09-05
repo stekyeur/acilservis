@@ -1,4 +1,7 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<!-- Font Awesome kütüphanesini ekle -->
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+
 <style>
     :root {
         --nav-bg: rgba(10, 14, 26, 0.95);
@@ -322,6 +325,7 @@
     .mobile-dropdown-items {
         padding-left: 20px;
         margin-top: 8px;
+        display: none;
     }
 
     .divider {
@@ -418,14 +422,14 @@
         <!-- Desktop Menu -->
         <ul class="nav-menu">
             <li class="nav-item">
-                <a href="${pageContext.request.contextPath}/dashboard" class="nav-link" onclick="setActive(this)">
+                <a href="${pageContext.request.contextPath}/dashboard" class="nav-link">
                     <i class="fas fa-tachometer-alt"></i>
                     Dashboard
                 </a>
             </li>
 
-            <li class="nav-item dropdown" onclick="toggleDropdown(this)">
-                <a href="#" class="nav-link dropdown-toggle">
+            <li class="nav-item dropdown">
+                <a href="javascript:void(0)" class="nav-link dropdown-toggle">
                     <i class="fas fa-tasks"></i>
                     İşlemler
                 </a>
@@ -440,14 +444,14 @@
             </li>
 
             <li class="nav-item">
-                <a href="${pageContext.request.contextPath}/hemsire" class="nav-link" onclick="setActive(this)">
+                <a href="${pageContext.request.contextPath}/hemsire" class="nav-link">
                     <i class="fas fa-user-nurse"></i>
                     Hemşireler
                 </a>
             </li>
 
-            <li class="nav-item dropdown" onclick="toggleDropdown(this)">
-                <a href="#" class="nav-link dropdown-toggle">
+            <li class="nav-item dropdown">
+                <a href="javascript:void(0)" class="nav-link dropdown-toggle">
                     <i class="fas fa-chart-bar"></i>
                     Raporlar
                 </a>
@@ -455,7 +459,7 @@
                     <li><a href="${pageContext.request.contextPath}/rapor" class="dropdown-item">
                         <i class="fas fa-file-plus"></i>Rapor Oluştur
                     </a></li>
-                    <li><a href="${pageContext.request.contextPath}/rapor?action=liste" class="dropdown-item">
+                    <li><a href="${pageContext.request.contextPath}/rapor?action=list" class="dropdown-item">
                         <i class="fas fa-folder-open"></i>Raporlarım
                     </a></li>
                 </ul>
@@ -463,7 +467,7 @@
         </ul>
 
         <!-- User Menu -->
-        <div class="user-menu dropdown" onclick="toggleDropdown(this)">
+        <div class="user-menu dropdown">
             <div class="user-info dropdown-toggle">
                 <div class="user-avatar">
                     <%= session.getAttribute("kullaniciAdi") != null ?
@@ -473,14 +477,14 @@
                 <div class="status-indicator"></div>
             </div>
             <ul class="dropdown-menu">
-                <li><a href="logout" class="dropdown-item">
+                <li><a href="${pageContext.request.contextPath}/logout" class="dropdown-item">
                     <i class="fas fa-sign-out-alt"></i>Çıkış Yap
                 </a></li>
             </ul>
         </div>
 
         <!-- Mobile Menu Toggle -->
-        <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">
+        <button class="mobile-menu-toggle">
             <i class="fas fa-bars"></i>
         </button>
     </div>
@@ -494,7 +498,7 @@
         </div>
 
         <div class="mobile-nav-item">
-            <div class="mobile-nav-link" onclick="toggleMobileDropdown(this)">
+            <div class="mobile-nav-link mobile-dropdown-toggle">
                 <i class="fas fa-tasks"></i> İşlemler <i class="fas fa-chevron-down" style="margin-left: auto;"></i>
             </div>
             <div class="mobile-dropdown-items">
@@ -514,14 +518,14 @@
         </div>
 
         <div class="mobile-nav-item">
-            <div class="mobile-nav-link" onclick="toggleMobileDropdown(this)">
+            <div class="mobile-nav-link mobile-dropdown-toggle">
                 <i class="fas fa-chart-bar"></i> Raporlar <i class="fas fa-chevron-down" style="margin-left: auto;"></i>
             </div>
             <div class="mobile-dropdown-items">
-                <a href="rapor" class="mobile-nav-link">
+                <a href="${pageContext.request.contextPath}/rapor" class="mobile-nav-link">
                     <i class="fas fa-file-plus"></i> Rapor Oluştur
                 </a>
-                <a href="rapor?action=liste" class="mobile-nav-link">
+                <a href="${pageContext.request.contextPath}/rapor?action=list" class="mobile-nav-link">
                     <i class="fas fa-folder-open"></i> Raporlarım
                 </a>
             </div>
@@ -538,113 +542,217 @@
 </nav>
 
 <script>
+    document.addEventListener('DOMContentLoaded', function() {
+        console.log('DOM içeriği yüklendi. Olay dinleyicileri ayarlanıyor.');
 
-    function toggleDropdown(element) {
-        event.stopPropagation();
+        // Debug: Kaç tane dropdown var kontrol et
+        const dropdowns = document.querySelectorAll('.dropdown');
+        console.log('Toplam dropdown sayısı:', dropdowns.length);
 
-
-        document.querySelectorAll('.dropdown.show').forEach(dropdown => {
-            if (dropdown !== element) {
-                dropdown.classList.remove('show');
-            }
+        dropdowns.forEach((dropdown, index) => {
+            const toggle = dropdown.querySelector('.dropdown-toggle');
+            console.log(`Dropdown ${index + 1}:`, toggle ? toggle.textContent.trim() : 'Toggle bulunamadı');
         });
 
-
-        element.classList.toggle('show');
-    }
-
-
-    function toggleMobileMenu() {
-        const mobileMenu = document.getElementById('mobileMenu');
-        const toggleButton = document.querySelector('.mobile-menu-toggle i');
-
-        mobileMenu.classList.toggle('show');
-
-        if (mobileMenu.classList.contains('show')) {
-            toggleButton.className = 'fas fa-times';
-        } else {
-            toggleButton.className = 'fas fa-bars';
-        }
-    }
-
-
-    function toggleMobileDropdown(element) {
-        const dropdownItems = element.nextElementSibling;
-        const chevron = element.querySelector('.fa-chevron-down, .fa-chevron-up');
-
-        if (dropdownItems.style.display === 'block') {
-            dropdownItems.style.display = 'none';
-            chevron.className = 'fas fa-chevron-down';
-        } else {
-            dropdownItems.style.display = 'block';
-            chevron.className = 'fas fa-chevron-up';
-        }
-    }
-
-
-    function setActive(element) {
-        document.querySelectorAll('.nav-link').forEach(link => {
-            link.classList.remove('active');
-        });
-        element.classList.add('active');
-
-
-        localStorage.setItem('activeNavItem', element.getAttribute('href'));
-    }
-
-
-    document.addEventListener('click', function(event) {
-        if (!event.target.closest('.dropdown')) {
+        // Tüm masaüstü ve mobil açılır menüleri kapatan yardımcı fonksiyon
+        function closeAllDropdowns() {
             document.querySelectorAll('.dropdown.show').forEach(dropdown => {
                 dropdown.classList.remove('show');
             });
+            const mobileMenu = document.getElementById('mobileMenu');
+            if (mobileMenu && mobileMenu.classList.contains('show')) {
+                mobileMenu.classList.remove('show');
+                const toggleButtonIcon = document.querySelector('.mobile-menu-toggle i');
+                if (toggleButtonIcon) {
+                    toggleButtonIcon.className = 'fas fa-bars';
+                }
+            }
         }
+
+        // Masaüstü açılır menüleri yöneten fonksiyon
+        function toggleDesktopDropdown(dropdownElement) {
+            console.log('toggleDesktopDropdown çağrıldı');
+            console.log('Dropdown element:', dropdownElement);
+
+            // Diğer açık menüleri kapat
+            document.querySelectorAll('.dropdown.show').forEach(dropdown => {
+                if (dropdown !== dropdownElement) {
+                    dropdown.classList.remove('show');
+                }
+            });
+
+            // Tıklanan menüyü aç/kapat
+            const wasOpen = dropdownElement.classList.contains('show');
+            dropdownElement.classList.toggle('show');
+
+            console.log('Dropdown durumu:', wasOpen ? 'kapalıya çevrildi' : 'açıldı');
+            console.log('Show sınıfı var mı:', dropdownElement.classList.contains('show'));
+        }
+
+        // Aktif menü öğesini ayarlayan fonksiyon
+        function setActiveLink(linkElement) {
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.remove('active');
+            });
+            linkElement.classList.add('active');
+            try {
+                localStorage.setItem('activeNavItem', linkElement.getAttribute('href'));
+            } catch (e) {
+                console.error("Local storage'a yazılırken hata oluştu: ", e);
+            }
+            console.log('Active link set to:', linkElement.getAttribute('href'));
+        }
+
+        // Masaüstü açılır menü geçişlerine olay dinleyicisi ekle - Daha basit yaklaşım
+        document.querySelectorAll('.dropdown-toggle').forEach((toggle, index) => {
+            console.log(`Event listener ekleniyor - Toggle ${index + 1}:`, toggle.textContent.trim());
+
+            toggle.addEventListener('click', function(event) {
+                console.log('CLICK EVENT TRIGGERED!');
+                console.log('Tıklanan element:', this.textContent.trim());
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const dropdown = this.closest('.dropdown');
+                console.log('En yakın dropdown:', dropdown);
+
+                if (dropdown) {
+                    toggleDesktopDropdown(dropdown);
+                } else {
+                    console.error('Dropdown parent bulunamadı!');
+                }
+            });
+
+            // Hover olayını da test edelim
+            toggle.addEventListener('mouseenter', function() {
+                console.log('Mouse entered:', this.textContent.trim());
+            });
+        });
+
+        // Kullanıcı menüsü için özel olay dinleyicisi eklendi
+        document.querySelector('.user-menu .user-info')?.addEventListener('click', function(event) {
+            console.log('Kullanıcı menüsü CLICK EVENT TRIGGERED!');
+            event.stopPropagation(); // Olayın yayılmasını durdur
+            const dropdown = this.closest('.dropdown');
+            if (dropdown) {
+                toggleDesktopDropdown(dropdown);
+            }
+        });
+
+        // Dropdown item'lara tıklandığında dropdown'u kapat
+        document.querySelectorAll('.dropdown-item').forEach(item => {
+            item.addEventListener('click', function() {
+                console.log('Dropdown item tıklandı:', this.textContent.trim());
+                closeAllDropdowns();
+            });
+        });
+
+        // Navigasyon linklerine aktif durum için olay dinleyicisi ekle
+        document.querySelectorAll('.nav-link:not(.dropdown-toggle)').forEach(link => {
+            link.addEventListener('click', function() {
+                if (this.getAttribute('href') && this.getAttribute('href') !== 'javascript:void(0)') {
+                    setActiveLink(this);
+                }
+            });
+        });
+
+        // Mobil menü geçiş düğmesine olay dinleyicisi ekle
+        document.querySelector('.mobile-menu-toggle')?.addEventListener('click', function(event) {
+            event.stopPropagation();
+            const mobileMenu = document.getElementById('mobileMenu');
+            const toggleButtonIcon = this.querySelector('i');
+            if (mobileMenu && toggleButtonIcon) {
+                mobileMenu.classList.toggle('show');
+                toggleButtonIcon.className = mobileMenu.classList.contains('show') ? 'fas fa-times' : 'fas fa-bars';
+                console.log('Mobile menu toggled:', mobileMenu.classList.contains('show') ? 'opened' : 'closed');
+            }
+        });
+
+        // Mobil açılır menü olay dinleyicisi
+        document.querySelectorAll('.mobile-dropdown-toggle').forEach(toggle => {
+            toggle.addEventListener('click', function(event) {
+                event.stopPropagation();
+
+                const dropdownItems = this.nextElementSibling;
+                const chevron = this.querySelector('.fa-chevron-down, .fa-chevron-up');
+
+                if (dropdownItems && chevron) {
+                    if (dropdownItems.style.display === 'block') {
+                        dropdownItems.style.display = 'none';
+                        chevron.className = 'fas fa-chevron-down';
+                        console.log('Mobile dropdown closed.');
+                    } else {
+                        dropdownItems.style.display = 'block';
+                        chevron.className = 'fas fa-chevron-up';
+                        console.log('Mobile dropdown opened.');
+                    }
+                }
+            });
+        });
+
+        // Dışarı tıklama olayında tüm menüleri kapat
+        document.addEventListener('click', function(event) {
+            if (!event.target.closest('.dropdown') && !event.target.closest('.mobile-menu-toggle')) {
+                closeAllDropdowns();
+                console.log('Clicked outside menu, all menus closed.');
+            }
+        });
+
+        // Escape tuşu ile menüleri kapat
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                closeAllDropdowns();
+                console.log('Menus closed with Escape key.');
+            }
+        });
+
+        // Sayfa yüklendiğinde aktif link durumunu ayarla
+        try {
+            const activeHref = localStorage.getItem('activeNavItem');
+            if (activeHref) {
+                const activeLink = document.querySelector(`a[href="${activeHref}"]`);
+                if (activeLink) {
+                    setActiveLink(activeLink);
+                }
+            }
+        } catch (e) {
+            console.log('localStorage erişim hatası:', e);
+        }
+
+        // Mevcut URL'ye göre aktif durumu ayarla
+        const currentPath = window.location.pathname;
+        const currentLink = document.querySelector(`a[href*="${currentPath.split('/').pop()}"]`);
+        if (currentLink && !currentLink.classList.contains('dropdown-toggle')) {
+            setActiveLink(currentLink);
+        }
+        console.log('Current path:', currentPath);
+
+        // Debug: 2 saniye sonra dropdown'ları test et
+        setTimeout(function() {
+            console.log('=== DROPDOWN TEST ===');
+            const testDropdown = document.querySelector('.dropdown');
+            if (testDropdown) {
+                console.log('Test dropdown bulundu');
+                testDropdown.classList.add('show');
+                console.log('Test dropdown show sınıfı eklendi');
+
+                setTimeout(() => {
+                    testDropdown.classList.remove('show');
+                    console.log('Test dropdown show sınıfı kaldırıldı');
+                }, 1000);
+            }
+        }, 2000);
     });
 
-
+    // Navbar kaydırma efektini yönet
     window.addEventListener('scroll', function() {
         const navbar = document.getElementById('mainNavbar');
-        if (window.scrollY > 10) {
-            navbar.classList.add('scrolled');
-        } else {
-            navbar.classList.remove('scrolled');
-        }
-    });
-
-
-    document.addEventListener('DOMContentLoaded', function() {
-        const activeHref = localStorage.getItem('activeNavItem');
-        if (activeHref) {
-            const activeLink = document.querySelector(`a[href="${activeHref}"]`);
-            if (activeLink) {
-                activeLink.classList.add('active');
-            }
-        }
-
-
-        const currentPath = window.location.pathname;
-        document.querySelectorAll('.nav-link').forEach(link => {
-            if (link.getAttribute('href') && currentPath.includes(link.getAttribute('href'))) {
-                link.classList.add('active');
-            }
-        });
-    });
-
-
-    document.querySelectorAll('.mobile-dropdown-items').forEach(items => {
-        items.style.display = 'none';
-        items.style.transition = 'all 0.3s ease';
-    });
-
-    document.addEventListener('keydown', function(event) {
-        if (event.key === 'Escape') {
-            document.querySelectorAll('.dropdown.show').forEach(dropdown => {
-                dropdown.classList.remove('show');
-            });
-
-            const mobileMenu = document.getElementById('mobileMenu');
-            if (mobileMenu.classList.contains('show')) {
-                toggleMobileMenu();
+        if (navbar) {
+            if (window.scrollY > 10) {
+                navbar.classList.add('scrolled');
+            } else {
+                navbar.classList.remove('scrolled');
             }
         }
     });

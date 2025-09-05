@@ -68,6 +68,7 @@
         <url-pattern>/islem-listele</url-pattern>
     </servlet-mapping>
 
+
     <!-- Hemşire Servlet -->
     <servlet>
         <servlet-name>HemsireServlet</servlet-name>

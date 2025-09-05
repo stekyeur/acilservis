@@ -1,6 +1,7 @@
 package com.hospital.model;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 public class KayitIslem {
     private int id;
@@ -32,6 +33,19 @@ public class KayitIslem {
     public KayitIslem(String hemsireKategori, int islemId, int birimId, int gercekSure, String hastaDurumu) {
         this(hemsireKategori, islemId, birimId, gercekSure);
         this.hastaDurumu = hastaDurumu;
+    }
+
+    /**
+     * Bekleme süresini hesaplayan metot.
+     * Bu, kaydın oluşturulduğu an (`createdAt`) ile işlemin kaydedildiği an (`kayitZamani`) arasındaki farktır.
+     * Eğer `createdAt` ayarlanmamışsa, 0 döner.
+     * @return Bekleme süresi (dakika)
+     */
+    public long getBeklemeSuresi() {
+        if (this.createdAt != null && this.kayitZamani != null) {
+            return ChronoUnit.MINUTES.between(this.createdAt, this.kayitZamani);
+        }
+        return 0;
     }
 
     // Hemşire kategorisini enum benzeri kontrol eden method
@@ -68,10 +82,6 @@ public class KayitIslem {
 
     public String getHastaDurumu() { return hastaDurumu; }
     public void setHastaDurumu(String hastaDurumu) { this.hastaDurumu = hastaDurumu; }
-
-    // `hemsireId` ile ilgili satırlar kaldırıldı
-    // public Integer getHemsireId() { return hemsireId; }
-    // public void setHemsireId(Integer hemsireId) { this.hemsireId = hemsireId; }
 
     public String getNotlar() { return notlar; }
     public void setNotlar(String notlar) { this.notlar = notlar; }

@@ -3,6 +3,7 @@ package com.hospital.servlet;
 import com.hospital.dao.HemsireDAO;
 import com.hospital.dto.HemsireIhtiyaci;
 import com.hospital.dto.IsYukuOzeti;
+import com.hospital.dto.YogunlukAnaliziDTO;
 import com.hospital.model.KayitIslem;
 import com.hospital.service.IsYukuAnalizeService;
 import com.hospital.util.DateUtils;
@@ -40,7 +41,7 @@ public class DashboardServlet extends HttpServlet {
             request.setAttribute("hemsireIhtiyaci", hemsireIhtiyaci);
 
             // Kritik durumlar
-            List<KayitIslem> kritikDurumlar = analizeService.getKritikDurumAnalizi(DateUtils.getStartOfToday(), DateUtils.getEndOfToday());
+            List<YogunlukAnaliziDTO> kritikDurumlar = analizeService.getKritikDurumAnalizi(DateUtils.getStartOfToday(), DateUtils.getEndOfToday());
             request.setAttribute("kritikDurumlar", kritikDurumlar);
 
             // Hemşire sayılarını çekin ve request'e ekleyin

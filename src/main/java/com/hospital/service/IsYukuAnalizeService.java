@@ -5,7 +5,7 @@ import com.hospital.dao.BirimIslemDAO;
 import com.hospital.dao.KayitIslemDAO;
 import com.hospital.dto.HemsireIhtiyaci;
 import com.hospital.dto.IsYukuOzeti;
-import com.hospital.dto.IslemOzeti; // Yeni eklenen DTO
+import com.hospital.dto.YogunlukAnaliziDTO;
 import com.hospital.model.Birim;
 import com.hospital.model.KayitIslem;
 import com.hospital.util.DateUtils;
@@ -28,41 +28,106 @@ public class IsYukuAnalizeService {
     private KayitIslemDAO kayitIslemDAO;
     private BirimIslemDAO birimIslemDAO;
     private BirimDAO birimDAO;
+    private HemsireIhtiyaciHesaplamaService hemsireHesaplamaService;
 
     public IsYukuAnalizeService() {
+        // DAO sınıflarının örneklerini oluştur (gerçek bir projede DI ile yönetilir)
         this.kayitIslemDAO = new KayitIslemDAO();
         this.birimIslemDAO = new BirimIslemDAO();
         this.birimDAO = new BirimDAO();
+        this.hemsireHesaplamaService = new HemsireIhtiyaciHesaplamaService();
     }
 
     /**
      * Belirtilen tarih için günlük iş yükü analizini saatlik özetler halinde getirir.
+     * Bu metot, her saat aralığı için Hasta Sayısı ve Ortalama Bekleme Süresi hesaplar.
+     * <p>
+     * Önceki versiyonun aksine, veriyi tek seferde saatlere göre gruplandırarak
+     * performans artışı sağlanmıştır.
+     *
      * @param tarih Analiz yapılacak günün tarihi.
      * @return Saat aralığına göre hasta sayısı ve bekleme süresi içeren özet listesi.
      * @throws SQLException Veritabanı erişim hatası durumunda fırlatılır.
      */
     public List<IsYukuOzeti> getGunlukIsYukuAnalizi(LocalDateTime tarih) throws SQLException {
-        return kayitIslemDAO.getGunlukIsYukuOzeti(tarih);
+        // DAO'dan doğrudan veriyi alıyoruz
+        List<KayitIslem> gunlukKayitlar = kayitIslemDAO.getGunlukIsYuku(tarih);
+
+        // Verileri saatlere göre gruplandır
+        Map<Integer, List<KayitIslem>> saatlikGruplar = gunlukKayitlar.stream()
+                .collect(Collectors.groupingBy(k -> k.getKayitZamani().getHour()));
+
+        List<IsYukuOzeti> ozetler = new ArrayList<>();
+
+        // Her saat aralığı için özetleri oluştur
+        for (int saat = 0; saat < 24; saat++) {
+            List<KayitIslem> saatlikKayitlar = saatlikGruplar.getOrDefault(saat, new ArrayList<>());
+
+            if (!saatlikKayitlar.isEmpty()) {
+                long toplamBeklemeSuresi = saatlikKayitlar.stream()
+                        .mapToLong(KayitIslem::getGercekSure)
+                        .sum();
+                int hastaSayisi = saatlikKayitlar.size();
+                int ortalamaBeklemeSuresi = (int) (toplamBeklemeSuresi / hastaSayisi);
+
+                String saatAraligi = String.format("%02d:00 - %02d:59", saat, saat);
+                ozetler.add(new IsYukuOzeti(saatAraligi, hastaSayisi, ortalamaBeklemeSuresi));
+            } else {
+                // Eğer bu saat aralığında hasta yoksa 0 değerleriyle ekle
+                String saatAraligi = String.format("%02d:00 - %02d:59", saat, saat);
+                ozetler.add(new IsYukuOzeti(saatAraligi, 0, 0));
+            }
+        }
+
+        return ozetler;
     }
 
     /**
      * Belirtilen tarih aralığı için birim bazlı toplam iş yüküne göre
-     * hemşire ihtiyacını hesaplar.
-     * Bu metot, her gün için ayrı bir hemşire ihtiyacı kaydı oluşturur.
+     * hemşire ihtiyacını hesaplar. Gelişmiş algoritma kullanır.
+     *
      * @param baslangic Analiz yapılacak başlangıç tarihi.
-     * @param bitis Analiz yapılacak bitiş tarihi.
+     * @param bitis     Analiz yapılacak bitiş tarihi.
      * @return Her gün için gerekli ve mevcut hemşire sayısını içeren liste.
      * @throws SQLException Veritabanı erişim hatası durumunda fırlatılır.
      */
     public List<HemsireIhtiyaci> hesaplaHemsireIhtiyaci(LocalDateTime baslangic, LocalDateTime bitis) throws SQLException {
+        // Gelişmiş hesaplama servisini kullan
+        return hemsireHesaplamaService.hesaplaDetayliHemsireIhtiyaci(baslangic, bitis);
+    }
+
+    /**
+     * Belirtilen tarih için saatlik hemşire ihtiyaç dağılımını döner.
+     * Detaylı raporlarda kullanım için.
+     *
+     * @param tarih Analiz yapılacak tarih
+     * @return Saatlik hemşire ihtiyaç listesi
+     * @throws SQLException Veritabanı erişim hatası durumunda fırlatılır
+     */
+    public List<HemsireIhtiyaciHesaplamaService.SaatlikHemsireIhtiyaci> getSaatlikHemsireIhtiyaci(LocalDateTime tarih)
+            throws SQLException {
+        return hemsireHesaplamaService.getSaatlikHemsireIhtiyaci(tarih);
+    }
+
+    /**
+     * Basit hemşire ihtiyacı hesaplama metodu (geriye uyumluluk için)
+     * Eski hesaplama mantığını korur ancak modern yaklaşımlar için uygun değildir.
+     *
+     * @deprecated Bu metodun yerine {@link #hesaplaHemsireIhtiyaci(LocalDateTime, LocalDateTime)} metodu tercih edilmelidir.
+     */
+    @Deprecated
+    public List<HemsireIhtiyaci> hesaplaBasitHemsireIhtiyaci(LocalDateTime baslangic, LocalDateTime bitis)
+            throws SQLException {
         List<HemsireIhtiyaci> ihtiyaclar = new ArrayList<>();
         List<Birim> birimler = birimDAO.getAktifBirimler();
 
+        // Her gün için hesaplama yap
         for (LocalDateTime tarih = baslangic; !tarih.isAfter(bitis); tarih = tarih.plusDays(1)) {
 
             int toplamIsYukuDk = 0;
 
             for (Birim birim : birimler) {
+                // Her birim için ilgili günün kayıtlarını getir
                 List<KayitIslem> birimKayitlari = kayitIslemDAO.getKayitlarByBirimId(birim.getId(), tarih, tarih);
 
                 toplamIsYukuDk += birimKayitlari.stream()
@@ -70,8 +135,20 @@ public class IsYukuAnalizeService {
                         .sum();
             }
 
+            // Gerekli hemşire sayısını hesapla (Örn: 1 hemşire 8 saat = 480 dk iş görebilir)
+            // Not: 480 dk değeri hardcoded'dur. Gerçek bir uygulamada konfigürasyondan gelmelidir.
             int gerekliHemsire = (int) Math.ceil(toplamIsYukuDk / 480.0);
-            int mevcutHemsire = 5;
+
+            // Minimum hemşire sayısını garanti et
+            gerekliHemsire = Math.max(gerekliHemsire, 3);
+
+            // Hafta sonu düzeltmesi
+            if (isWeekend(tarih)) {
+                gerekliHemsire = (int) Math.ceil(gerekliHemsire * 0.8);
+            }
+
+            // Mevcut hemşire sayısı (gerçek sistemde veritabanından veya personel yönetim sisteminden gelmeli)
+            int mevcutHemsire = isWeekend(tarih) ? 8 : 12;
 
             HemsireIhtiyaci ihtiyac = new HemsireIhtiyaci();
             ihtiyac.setTarih(Date.valueOf(tarih.toLocalDate()));
@@ -85,117 +162,116 @@ public class IsYukuAnalizeService {
     }
 
     /**
-     * Bu metot, özel raporlar için iş yükü analizini tarih aralığına göre yapar.
-     * Her bir saat aralığı için bekleme süresi ve hasta sayısı gibi verileri içerir.
+     * Yoğunluk analizi için en yoğun ve en sakin saatleri bulur.
+     *
      * @param baslangic Analiz yapılacak başlangıç tarihi.
-     * @param bitis Analiz yapılacak bitiş tarihi.
-     * @return Saatlik iş yükü özetlerini içeren liste.
+     * @param bitis     Analiz yapılacak bitiş tarihi.
+     * @return Her gün için yoğunluk analizi verilerini içeren liste.
      * @throws SQLException Veritabanı erişim hatası durumunda fırlatılır.
      */
-    public List<IsYukuOzeti> getIsYukuOzetiForRange(LocalDateTime baslangic, LocalDateTime bitis) throws SQLException {
-        return kayitIslemDAO.getGunlukIsYukuOzeti(baslangic);
-    }
+    public List<YogunlukAnaliziDTO> getYogunlukAnalizi(LocalDateTime baslangic, LocalDateTime bitis)
+            throws SQLException {
+        List<YogunlukAnaliziDTO> analizler = new ArrayList<>();
 
+        // Her gün için yoğunluk analizi yap
+        for (LocalDateTime tarih = baslangic; !tarih.isAfter(bitis); tarih = tarih.plusDays(1)) {
+            List<KayitIslem> gunlukKayitlar = kayitIslemDAO.getGunlukIsYuku(tarih);
 
-    /**
-     * Belirli bir işlem için, son N gün içerisindeki ortalama işlem süresini kategorilere göre analiz eder.
-     * @param islemId Analiz edilecek işlemin ID'si.
-     * @param sonGunSayisi Analizin yapılacağı gün sayısı.
-     * @return Kategoriye göre ortalama süreleri içeren harita.
-     * @throws SQLException Veritabanı erişim hatası durumunda fırlatılır.
-     */
-    public Map<String, Double> getIslemSuresiAnalizi(int islemId, int sonGunSayisi) throws SQLException {
-        Map<String, Double> analiz = new java.util.HashMap<>();
+            // Saatlik yoğunluk hesapla
+            Map<Integer, Long> saatlikYogunluk = gunlukKayitlar.stream()
+                    .collect(Collectors.groupingBy(
+                            k -> k.getKayitZamani().getHour(),
+                            Collectors.counting()
+                    ));
 
-        String[] kategoriler = {"t1", "t2", "t3"};
-        for (String kategori : kategoriler) {
-            double ortalamaSure = kayitIslemDAO.getOrtalamaIslemSuresi(islemId, kategori, sonGunSayisi);
-            analiz.put(kategori, ortalamaSure);
+            // En yoğun saatleri bul
+            int peakSaat = saatlikYogunluk.entrySet().stream()
+                    .max(Map.Entry.comparingByValue())
+                    .map(Map.Entry::getKey)
+                    .orElse(12); // varsayılan öğlen
+
+            long peakHastaSayisi = saatlikYogunluk.getOrDefault(peakSaat, 0L);
+
+            // En sakin saatleri bul
+            int sakinSaat = saatlikYogunluk.entrySet().stream()
+                    .min(Map.Entry.comparingByValue())
+                    .map(Map.Entry::getKey)
+                    .orElse(4); // varsayılan sabah 4
+
+            long sakinHastaSayisi = saatlikYogunluk.getOrDefault(sakinSaat, 0L);
+
+            YogunlukAnaliziDTO analiz = new YogunlukAnaliziDTO(
+                    Date.valueOf(tarih.toLocalDate()),
+                    peakSaat,
+                    (int) peakHastaSayisi,
+                    sakinSaat,
+                    (int) sakinHastaSayisi,
+                    gunlukKayitlar.size()
+            );
+
+            analizler.add(analiz);
         }
 
-        return analiz;
-    }
-
-    // Kritik durumlar için acil kaynak ihtiyacı
-    public List<KayitIslem> getKritikDurumAnalizi(LocalDateTime baslangic, LocalDateTime bitis) throws SQLException {
-        return kayitIslemDAO.getKritikDurumKayitlari(baslangic, bitis);
-    }
-
-    /**
-     * Direct ve Indirect iş dağılımı analizi yapar.
-     * @param birimId Analiz yapılacak birim ID'si.
-     * @param baslangic Analiz yapılacak başlangıç tarihi.
-     * @param bitis Analiz yapılacak bitiş tarihi.
-     * @return Direct ve Indirect işler için işlem özeti içeren harita.
-     * @throws SQLException Veritabanı erişim hatası durumunda fırlatılır.
-     */
-    public Map<String, IslemOzeti> getDirectIndirectAnalizi(int birimId, LocalDateTime baslangic, LocalDateTime bitis) throws SQLException {
-        List<KayitIslem> kayitlar = kayitIslemDAO.getKayitlarByBirimId(birimId, baslangic, bitis);
-
-        int directToplamSure = 0;
-        int directToplamIslem = 0;
-
-        int indirectToplamSure = 0;
-        int indirectToplamIslem = 0;
-
-        for (KayitIslem kayit : kayitlar) {
-            // isDirect() method'unun KayitIslem sınıfında mevcut olduğu varsayımı
-            if (kayit.getIslem().isDirect()) {
-                directToplamSure += kayit.getGercekSure();
-                directToplamIslem++;
-            } else {
-                indirectToplamSure += kayit.getGercekSure();
-                indirectToplamIslem++;
-            }
-        }
-
-        Map<String, IslemOzeti> analiz = new java.util.HashMap<>();
-        analiz.put("direct", new IslemOzeti("Direct İşlemler", directToplamIslem, directToplamSure));
-        analiz.put("indirect", new IslemOzeti("Indirect İşlemler", indirectToplamIslem, indirectToplamSure));
-
-        return analiz;
+        return analizler;
     }
 
     /**
-     * Vardiya bazlı iş yükü dağılımını analiz eder.
-     * @param birimId Analiz yapılacak birim ID'si.
-     * @param tarih Analiz yapılacak günün tarihi.
-     * @return Vardiya bazlı işlem özeti içeren harita.
+     * Belirtilen zaman aralığında kritik olarak işaretlenmiş kayıtları döndürür.
+     * Bu metot, kritik durumları kendisi belirlemez, sadece veritabanında
+     * "kritik" olarak işaretlenmiş kayıtları filtreleyerek getirir.
+     *
+     * @param start başlangıç tarihi ve saati
+     * @param end bitiş tarihi ve saati
+     * @return Kritik olarak işaretlenmiş kayıtların listesi.
      * @throws SQLException Veritabanı erişim hatası durumunda fırlatılır.
      */
-    public Map<String, IslemOzeti> getVardiyaBazliAnaliz(int birimId, LocalDateTime tarih) throws SQLException {
-        LocalDateTime gunBaslangic = tarih.withHour(0).withMinute(0).withSecond(0);
-        LocalDateTime gunBitis = tarih.withHour(23).withMinute(59).withSecond(59);
+    public List<YogunlukAnaliziDTO> getKritikDurumAnalizi(LocalDateTime start, LocalDateTime end) throws SQLException {
+        System.out.println("Kritik durum analizi yapılıyor. Başlangıç: " + start + ", Bitiş: " + end);
 
-        List<KayitIslem> gunlukKayitlar = kayitIslemDAO.getKayitlarByBirimId(birimId, gunBaslangic, gunBitis);
+        // DAO'dan doğrudan kritik olarak işaretlenmiş kayıtları çekiyoruz
+        List<KayitIslem> kritikKayitlar = kayitIslemDAO.getKritikDurumKayitlari(start, end);
 
-        Map<String, IslemOzeti> vardiyaAnalizi = new java.util.HashMap<>();
+        // Bu kayıtlardan YogunlukAnaliziDTO listesi oluşturulacak
+        List<YogunlukAnaliziDTO> analizler = kritikKayitlar.stream()
+                .collect(Collectors.groupingBy(k -> k.getKayitZamani().toLocalDate()))
+                .entrySet().stream()
+                .map(entry -> {
+                    java.time.LocalDate date = entry.getKey();
+                    List<KayitIslem> gunlukKritikler = entry.getValue();
 
-        String[] vardiyalar = {"sabah", "aksam", "gece"};
-        int[][] vardiyaSaatleri = {{8, 16}, {16, 24}, {0, 8}};
+                    Map<Integer, Long> saatlikYogunluk = gunlukKritikler.stream()
+                            .collect(Collectors.groupingBy(
+                                    k -> k.getKayitZamani().getHour(),
+                                    Collectors.counting()
+                            ));
 
-        for (int i = 0; i < vardiyalar.length; i++) {
-            String vardiya = vardiyalar[i];
-            int baslangicSaat = vardiyaSaatleri[i][0];
-            int bitisSaat = vardiyaSaatleri[i][1];
+                    int peakSaat = saatlikYogunluk.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(12);
+                    long peakHastaSayisi = saatlikYogunluk.getOrDefault(peakSaat, 0L);
 
-            List<KayitIslem> vardiyaKayitlari = gunlukKayitlar.stream()
-                    .filter(k -> {
-                        int saat = k.getKayitZamani().getHour();
-                        if (baslangicSaat < bitisSaat) {
-                            return saat >= baslangicSaat && saat < bitisSaat;
-                        } else {
-                            return saat >= baslangicSaat || saat < bitisSaat;
-                        }
-                    })
-                    .collect(Collectors.toList());
+                    int sakinSaat = saatlikYogunluk.entrySet().stream().min(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(4);
+                    long sakinHastaSayisi = saatlikYogunluk.getOrDefault(sakinSaat, 0L);
 
-            int toplamSure = vardiyaKayitlari.stream().mapToInt(KayitIslem::getGercekSure).sum();
-            int toplamIslem = vardiyaKayitlari.size();
+                    return new YogunlukAnaliziDTO(
+                            Date.valueOf(date),
+                            peakSaat,
+                            (int) peakHastaSayisi,
+                            sakinSaat,
+                            (int) sakinHastaSayisi,
+                            gunlukKritikler.size()
+                    );
+                })
+                .collect(Collectors.toList());
 
-            vardiyaAnalizi.put(vardiya, new IslemOzeti(vardiya + " Vardiyası", toplamIslem, toplamSure));
-        }
-
-        return vardiyaAnalizi;
+        return analizler;
     }
+
+    /**
+     * Hafta sonu kontrolü
+     */
+    private boolean isWeekend(LocalDateTime tarih) {
+        int dayOfWeek = tarih.getDayOfWeek().getValue();
+        return dayOfWeek == 6 || dayOfWeek == 7; // Cumartesi = 6, Pazar = 7
+    }
+
+    // YogunlukAnalizi sınıfı ayrı bir DTO olarak taşındı.
 }

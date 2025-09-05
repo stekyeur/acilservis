@@ -26,12 +26,26 @@ public class RaporServlet extends HttpServlet {
         analizeService = new IsYukuAnalizeService();
     }
 
+    /**
+     * Oturumdan kullanıcı ID'sini alır. Eğer ID yoksa, hata fırlatır.
+     */
+    private int getKullaniciIdFromSession(HttpServletRequest request) throws ServletException {
+        HttpSession session = request.getSession(false); // Oturum yoksa yeni oluşturma
+        if (session == null || session.getAttribute("kullaniciId") == null) {
+            // Kullanıcı oturum açmamış, hata mesajı göster
+            throw new ServletException("Oturum bulunamadı veya kullanıcı girişi yapılmamış.");
+        }
+        return (Integer) session.getAttribute("kullaniciId");
+    }
+
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         String action = request.getParameter("action");
         try {
+            int kullaniciId = getKullaniciIdFromSession(request);
+
             if ("gunluk".equals(action)) {
                 handleGunlukRapor(request, response);
             } else if ("haftalik".equals(action)) {
@@ -40,9 +54,8 @@ public class RaporServlet extends HttpServlet {
                 handleAylikRapor(request, response);
             } else if ("ozel".equals(action)) {
                 handleOzelRapor(request, response);
-            } else if ("liste".equals(action)) {
-                // Rapor listeleme isteği
-                int kullaniciId = 1; // Örnek Kullanıcı ID, gerçek uygulamada session'dan alınmalı.
+            } else if ("list".equals(action)) {
+                // Kullanıcıya özel raporları getir ve listeleme sayfasına yönlendir
                 request.setAttribute("raporlar", raporService.getKullaniciRaporlari(kullaniciId));
                 request.getRequestDispatcher("/rapor-listele.jsp").forward(request, response);
             } else {
@@ -51,6 +64,9 @@ public class RaporServlet extends HttpServlet {
             }
         } catch (SQLException e) {
             throw new ServletException("Veritabanı hatası", e);
+        } catch (ServletException e) {
+            // Oturum hatası durumunda login sayfasına yönlendirme
+            response.sendRedirect(request.getContextPath() + "/login.jsp?error=" + e.getMessage());
         }
     }
 
@@ -64,9 +80,10 @@ public class RaporServlet extends HttpServlet {
         String bitisStr = request.getParameter("bitis");
         String raporAdi = request.getParameter("raporAdi");
 
-        int kullaniciId = 1; // Örnek Kullanıcı ID, gerçek uygulamada session'dan alınmalı.
-
         try {
+            // Kullanıcı ID'sini session'dan al
+            int kullaniciId = getKullaniciIdFromSession(request);
+
             LocalDateTime baslangic = LocalDateTime.parse(baslangicStr + "T00:00:00");
             LocalDateTime bitis = (bitisStr != null && !bitisStr.isEmpty()) ?
                     LocalDateTime.parse(bitisStr + "T23:59:59") : baslangic.plusDays(1).minusMinutes(1);
@@ -85,7 +102,7 @@ public class RaporServlet extends HttpServlet {
             request.setAttribute("success", "Rapor oluşturma işlemi başlatıldı. Raporunuz hazır olduğunda listeye eklenecektir.");
 
             // Kullanıcıyı rapor listesi sayfasına yönlendir
-            response.sendRedirect(request.getContextPath() + "/rapor?action=liste");
+            response.sendRedirect(request.getContextPath() + "/rapor?action=list");
 
         } catch (Exception e) {
             e.printStackTrace();

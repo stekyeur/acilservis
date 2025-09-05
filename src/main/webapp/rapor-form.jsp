@@ -21,9 +21,9 @@
         }
 
         body {
+            /* Mor boşluğu kaldırmak için padding-top kaldırıldı */
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             min-height: 100vh;
-            padding-top: 100px;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
 
@@ -34,7 +34,16 @@
             box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
             border: 1px solid rgba(255, 255, 255, 0.18);
             overflow: hidden;
+            /* Container'ı sayfanın ortasına hizalamak için boşluk eklendi */
+            margin-top: 5rem;
+            margin-bottom: 5rem;
         }
+
+        /* Navbar'ın altındaki boşluğu düzenlemek için */
+        .page-content {
+            margin-top: 56px; /* Navbar yüksekliği kadar boşluk bırakır */
+        }
+
 
         .page-header {
             background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
@@ -296,7 +305,8 @@
                             <p>Acil servis iş yükü ve hemşire ihtiyaç analizleri için detaylı raporlar oluşturun</p>
                         </div>
                         <div>
-                            <a href="${pageContext.request.contextPath}/rapor?action=liste" class="btn btn-outline-info">
+                            <!-- 'liste' parametresi 'list' olarak düzeltildi -->
+                            <a href="${pageContext.request.contextPath}/rapor?action=list" class="btn btn-outline-info">
                                 <i class="fas fa-folder-open me-2"></i>Raporlarım
                             </a>
                         </div>
@@ -480,7 +490,6 @@
         document.getElementById('format').value = format;
     }
 
-    // Hızlı tarih seçimi
     function setQuickDate(period) {
         const today = new Date();
         const baslangic = document.getElementById('baslangic');
@@ -498,21 +507,30 @@
 
         switch(period) {
             case 'today':
-                startDate = endDate = today;
+                startDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+                endDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
                 break;
             case 'yesterday':
-                startDate = endDate = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+                const yesterday = new Date(today);
+                yesterday.setDate(today.getDate() - 1);
+                startDate = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate());
+                endDate = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate());
                 break;
             case 'thisWeek':
-                const startOfWeek = new Date(today.setDate(today.getDate() - today.getDay()));
-                startDate = startOfWeek;
-                endDate = new Date();
+                const startOfThisWeek = new Date(today);
+                const day = startOfThisWeek.getDay(); // Sunday is 0, Monday is 1, etc.
+                const diff = startOfThisWeek.getDate() - day + (day === 0 ? -6 : 1); // Adjust for Sunday
+                startOfThisWeek.setDate(diff);
+                startDate = startOfThisWeek;
+                endDate = new Date(); // Bugünün tarihini al
                 break;
             case 'lastWeek':
-                const lastWeekStart = new Date(today.setDate(today.getDate() - today.getDay() - 7));
-                const lastWeekEnd = new Date(today.setDate(today.getDate() - today.getDay() - 1));
-                startDate = lastWeekStart;
-                endDate = lastWeekEnd;
+                const endOfLastWeek = new Date(today);
+                endOfLastWeek.setDate(today.getDate() - today.getDay());
+                const startOfLastWeek = new Date(endOfLastWeek);
+                startOfLastWeek.setDate(endOfLastWeek.getDate() - 6); // 6 gün geriye git
+                startDate = startOfLastWeek;
+                endDate = endOfLastWeek;
                 break;
             case 'thisMonth':
                 startDate = new Date(today.getFullYear(), today.getMonth(), 1);
