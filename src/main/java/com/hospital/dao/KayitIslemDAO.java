@@ -104,10 +104,6 @@ public class KayitIslemDAO {
                 kayit.setHastaDurumu(rs.getString("hasta_durumu"));
                 kayit.setKayitZamani(rs.getTimestamp("kayit_zamani").toLocalDateTime());
                 kayit.setNotlar(rs.getString("notlar"));
-
-                // JSP sayfasında kullanmak üzere islem ve birim adlarını kayda eklemek için
-                // KayitIslem modeline islemAd ve birimAd gibi alanlar ekleyebilirsiniz.
-                // Bu kodda, bu veriler sadece okunur ve modelde saklanmaz.
                 String islemAd = rs.getString("islem_ad");
                 String birimAd = rs.getString("birim_ad");
                 String hemsireAdSoyad = rs.getString("hemsire_ad") + " " + rs.getString("hemsire_soyad");

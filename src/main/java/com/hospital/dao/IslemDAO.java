@@ -46,7 +46,6 @@ public class IslemDAO {
         return islemler;
     }
 
-    // ID'ye göre işlem getir
     public Islem getIslemById(int id) throws SQLException {
         String sql = "SELECT * FROM islemler WHERE id = ?";
 

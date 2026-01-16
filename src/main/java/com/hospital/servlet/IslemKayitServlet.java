@@ -17,13 +17,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public class IslemKayitServlet extends HttpServlet {
-
     private KayitIslemDAO kayitIslemDAO;
     private IslemDAO islemDAO;
     private BirimDAO birimDAO;
     private HemsireDAO hemsireDAO;
 
-    // Gson nesnesini sınıf değişkeni olarak tanımlayın
     private Gson gson;
 
     @Override
@@ -33,7 +31,6 @@ public class IslemKayitServlet extends HttpServlet {
         birimDAO = new BirimDAO();
         hemsireDAO = new HemsireDAO();
 
-        // Gson nesnesini burada, sadece bir kere oluşturun ve adaptörü kaydedin
         this.gson = new GsonBuilder()
                 .registerTypeAdapter(LocalDateTime.class, new LocalDateTimeAdapter())
                 .create();
@@ -50,11 +47,8 @@ public class IslemKayitServlet extends HttpServlet {
                 try {
                     int islemId = Integer.parseInt(islemIdStr);
                     List<Birim> birimler = birimDAO.getBirimlerByIslemId(islemId);
-
                     response.setContentType("application/json");
                     response.setCharacterEncoding("UTF-8");
-
-                    // Burada, daha önce init() metodunda oluşturulan ve konfigüre edilen 'gson' nesnesini kullanın
                     String json = this.gson.toJson(birimler);
                     response.getWriter().write(json);
                 } catch (NumberFormatException | SQLException e) {
@@ -91,7 +85,6 @@ public class IslemKayitServlet extends HttpServlet {
             String islemIdStr = request.getParameter("islem");
             String birimIdStr = request.getParameter("birim");
             String gercekSureStr = request.getParameter("sure");
-            String islemTipi = request.getParameter("islemTipi");
             String kritiklik = request.getParameter("kritiklik");
             String notlar = request.getParameter("notlar");
 

@@ -40,6 +40,7 @@ public class LoginServlet extends HttpServlet {
         if (kullanici != null) {
             HttpSession session = request.getSession();
             session.setAttribute("kullanici", kullanici);
+            session.setAttribute("kullaniciId", kullanici.getId());
             session.setAttribute("kullaniciAdi", kullanici.getAdSoyad());
             response.sendRedirect(request.getContextPath() + "/dashboard");
         } else {

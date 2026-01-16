@@ -7,21 +7,18 @@ import java.util.Date;
 public class Rapor {
     private int id;
     private String raporAdi;
-    private String raporTipi; // GUNLUK, HAFTALIK, AYLIK, OZEL
-    private String format; // PDF, EXCEL
+    private String raporTipi;
+    private String format;
     private String dosyaYolu;
     private Timestamp olusturmaTarihi;
     private int olusturanKullaniciId;
     private Date baslangicTarihi;
     private Date bitisTarihi;
-    private String durum; // OLUSTURULUYOR, HAZIR, HATA
-    private String aciklama; // Rapor açıklaması
-    private long dosyaBoyutu; // Byte cinsinden
-
-    // İlişkili objeler
+    private String durum;
+    private String aciklama;
+    private long dosyaBoyutu;
     private Kullanici olusturanKullanici;
 
-    // Constructors
     public Rapor() {
         this.olusturmaTarihi = new Timestamp(System.currentTimeMillis());
         this.durum = "OLUSTURULUYOR";

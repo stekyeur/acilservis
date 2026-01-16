@@ -53,47 +53,62 @@ public class HemsireIhtiyaciHesaplamaService {
     /**
      * Belirtilen tarih aralığı için günlük hemşire ihtiyacını hesaplar.
      * Bu metot çoklu faktörleri dikkate alarak gerçekçi hesaplamalar yapar.
+     *
+     * @param baslangic Hesaplama başlangıç tarihi
+     * @param bitis Hesaplama bitiş tarihi
+     * @return Günlük hemşire ihtiyaç listesi
+     * @throws SQLException Veritabanı hatası durumunda
      */
     public List<HemsireIhtiyaci> hesaplaDetayliHemsireIhtiyaci(LocalDateTime baslangic, LocalDateTime bitis)
             throws SQLException {
 
+        if (baslangic == null || bitis == null) {
+            throw new IllegalArgumentException("Başlangıç ve bitiş tarihleri boş olamaz");
+        }
+
+        if (baslangic.isAfter(bitis)) {
+            throw new IllegalArgumentException("Başlangıç tarihi bitiş tarihinden sonra olamaz");
+        }
+
         List<HemsireIhtiyaci> ihtiyaclar = new ArrayList<>();
         List<Birim> aktifBirimler = birimDAO.getAktifBirimler();
 
-        // Her gün için hesaplama yap
-        for (LocalDateTime tarih = baslangic; !tarih.isAfter(bitis); tarih = tarih.plusDays(1)) {
+        if (aktifBirimler == null || aktifBirimler.isEmpty()) {
+            throw new SQLException("Aktif birim bulunamadı");
+        }
 
-            // Günlük toplam ihtiyaç hesapla
+        for (LocalDateTime tarih = baslangic; !tarih.isAfter(bitis); tarih = tarih.plusDays(1)) {
             int gunlukHemsireIhtiyaci = 0;
 
             for (Birim birim : aktifBirimler) {
-                // Birim bazlı günlük ihtiyaç hesapla
-                int birimIhtiyaci = hesaplaBirimHemsireIhtiyaci(birim, tarih);
-                gunlukHemsireIhtiyaci += birimIhtiyaci;
+                try {
+                    int birimIhtiyaci = hesaplaBirimHemsireIhtiyaci(birim, tarih);
+                    gunlukHemsireIhtiyaci += birimIhtiyaci;
+                } catch (SQLException e) {
+                    System.err.println("Birim " + birim.getBirimAdi() + " için hesaplama hatası: " + e.getMessage());
+                }
             }
 
-            // Hafta sonu düzeltmesi uygula
             if (isWeekend(tarih)) {
                 gunlukHemsireIhtiyaci = (int) Math.ceil(gunlukHemsireIhtiyaci * HAFTASONU_KATSAYISI);
             }
-
-            // Minimum hemşire sayısını garanti et (güvenlik için)
             gunlukHemsireIhtiyaci = Math.max(gunlukHemsireIhtiyaci, getMinimumHemsireSayisi());
-
-            // Mevcut hemşire sayısını al (gerçek sistemde veritabanından gelecek)
             int mevcutHemsire = getMevcutHemsireSayisi(tarih);
+            int hemsireAcigi = gunlukHemsireIhtiyaci - mevcutHemsire;
 
             HemsireIhtiyaci ihtiyac = new HemsireIhtiyaci();
             ihtiyac.setTarih(Date.valueOf(tarih.toLocalDate()));
             ihtiyac.setGerekliHemsire(gunlukHemsireIhtiyaci);
             ihtiyac.setMevcutHemsire(mevcutHemsire);
+            ihtiyac.setHemsireAcigi(hemsireAcigi);
+            ihtiyac.setDurum(hemsireAcigi > 0 ? "YETERSIZ" :
+                    hemsireAcigi < -2 ? "FAZLA" : "YETERLI");
 
             ihtiyaclar.add(ihtiyac);
         }
 
         return ihtiyaclar;
     }
-
     /**
      * Belirli bir birim için günlük hemşire ihtiyacını hesaplar.
      */

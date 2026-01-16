@@ -20,9 +20,20 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Rapor oluşturma, yönetme ve analiz servislerini sunar.
- * Asenkron işlemler için ExecutorService kullanır.
- * Gelişmiş hemşire ihtiyaç hesaplama algoritmasını entegre eder.
+ * Rapor Servisi
+ *
+ * Acil servis raporlarının oluşturulması, yönetimi ve dışa aktarımını sağlar.
+ * Asenkron rapor oluşturma için ExecutorService kullanır.
+ *
+ * Temel işlevler:
+ * - Asenkron rapor oluşturma (PDF/Excel formatında)
+ * - Rapor listeleme ve filtreleme
+ * - Rapor dosyası indirme
+ * - Rapor silme ve yeniden oluşturma
+ * - Rapor istatistikleri
+ *
+ * Desteklenen rapor tipleri: GUNLUK, HAFTALIK, AYLIK, OZEL
+ * Desteklenen formatlar: PDF, EXCEL
  */
 public class RaporService {
 
@@ -30,18 +41,13 @@ public class RaporService {
     private HemsireIhtiyaciHesaplamaService hemsireHesaplamaService;
     private RaporDAO raporDAO;
     private ExecutorService executorService;
-
-    // Rapor dosyalarının kaydedileceği klasör
-    private static final String RAPOR_KLASORU = System.getProperty("user.home") + "/hospital_reports/";
+    private static final String RAPOR_KLASORU = System.getProperty("user.home") + File.separator + "hospital_reports" + File.separator;
 
     public RaporService() {
         this.analizeService = new IsYukuAnalizeService();
         this.hemsireHesaplamaService = new HemsireIhtiyaciHesaplamaService();
         this.raporDAO = new RaporDAO();
-        // Rapor oluşturma işlemleri için sabit boyutlu bir iş parçacığı havuzu
         this.executorService = Executors.newFixedThreadPool(3);
-
-        // Rapor klasörünün var olduğundan emin ol
         createReportDirectory();
     }
 
@@ -52,19 +58,6 @@ public class RaporService {
         }
     }
 
-    /**
-     * Asenkron olarak yeni bir rapor oluşturur ve veritabanına kaydeder.
-     * Gelişmiş hemşire ihtiyaç hesaplama algoritmasını kullanır.
-     *
-     * @param raporAdi Raporun kullanıcı tarafından verilen adı
-     * @param raporTipi Raporun tipi (örn: GUNLUK, HAFTALIK, AYLIK, OZEL)
-     * @param format Dosya formatı (örn: EXCEL, PDF)
-     * @param baslangic Raporun başlangıç tarihi ve saati
-     * @param bitis Raporun bitiş tarihi ve saati
-     * @param kullaniciId Raporu oluşturan kullanıcının ID'si
-     * @param detayliAnaliz Detaylı analiz yapılacak mı (yoğunluk, saatlik dağılım vs)
-     * @return Raporun durumunu takip etmek için CompletableFuture nesnesi
-     */
     public CompletableFuture<Rapor> createRaporAsync(String raporAdi, String raporTipi, String format,
                                                      LocalDateTime baslangic, LocalDateTime bitis,
                                                      int kullaniciId, boolean detayliAnaliz) {
@@ -73,9 +66,6 @@ public class RaporService {
             int raporId = 0;
             Rapor rapor = null;
             try {
-                // Rapor kaydını veritabanına ekle
-                // Tarih ve saat bilgisini korumak için java.sql.Timestamp kullanıldı.
-                // Bu, Rapor modelindeki ilgili alanların da Timestamp olması gerektiği anlamına gelir.
                 rapor = new Rapor(raporAdi, raporTipi, format.toUpperCase(),
                         Timestamp.valueOf(baslangic),
                         Timestamp.valueOf(bitis));
@@ -83,7 +73,6 @@ public class RaporService {
                 rapor.setOlusturanKullaniciId(kullaniciId);
                 rapor.setDurum("OLUSTURULUYOR");
 
-                // Detaylı analiz bilgisini açıklama alanına ekle
                 if (detayliAnaliz) {
                     rapor.setAciklama("Detaylı analiz - Yoğunluk dağılımı ve saatlik hemşire ihtiyaç analizi dahil");
                 }
@@ -91,14 +80,11 @@ public class RaporService {
                 raporId = raporDAO.insert(rapor);
                 rapor.setId(raporId);
 
-                // Raporu oluştur
                 String dosyaYolu = generateReport(rapor, baslangic, bitis, detayliAnaliz);
 
-                // Dosya boyutunu hesapla
                 File file = new File(dosyaYolu);
                 long dosyaBoyutu = file.exists() ? file.length() : 0;
 
-                // Rapor durumunu güncelle
                 rapor.setDosyaYolu(dosyaYolu);
                 rapor.setDosyaBoyutu(dosyaBoyutu);
                 rapor.setDurum("HAZIR");
@@ -107,11 +93,9 @@ public class RaporService {
                 return rapor;
 
             } catch (Exception e) {
-                // Hata durumunda raporun veritabanındaki durumunu güncelle
                 System.err.println("Rapor oluşturulurken hata: " + e.getMessage());
                 e.printStackTrace();
                 try {
-                    // Eğer rapor kaydı başarılı olduysa, durumu hata olarak güncelle
                     if (raporId > 0) {
                         Rapor hataRaporu = new Rapor();
                         hataRaporu.setId(raporId);
@@ -127,26 +111,18 @@ public class RaporService {
         }, executorService);
     }
 
-    /**
-     * Geriye uyumluluk için eski createRaporAsync metodunu destekler
-     */
     public CompletableFuture<Rapor> createRaporAsync(String raporAdi, String raporTipi, String format,
                                                      LocalDateTime baslangic, LocalDateTime bitis,
                                                      int kullaniciId) {
         return createRaporAsync(raporAdi, raporTipi, format, baslangic, bitis, kullaniciId, false);
     }
 
-    /**
-     * Rapor tipine ve formatına göre dosyayı oluşturur.
-     * Bu metot createRaporAsync içinden çağrılır.
-     */
     private String generateReport(Rapor rapor, LocalDateTime baslangic, LocalDateTime bitis, boolean detayliAnaliz)
             throws SQLException, IOException {
 
         String fileName = generateFileName(rapor, baslangic);
         String dosyaYolu = RAPOR_KLASORU + fileName;
 
-        // Rapor tipine göre uygun veriyi çek ve dosyayı oluştur
         switch (rapor.getRaporTipi()) {
             case "GUNLUK":
                 generateGunlukRapor(rapor, baslangic, dosyaYolu, detayliAnaliz);
@@ -167,34 +143,23 @@ public class RaporService {
         return dosyaYolu;
     }
 
-    /**
-     * Günlük rapor oluşturur
-     */
     private void generateGunlukRapor(Rapor rapor, LocalDateTime tarih, String dosyaYolu, boolean detayliAnaliz)
             throws SQLException, IOException {
 
-        // Temel iş yükü analizi
         List<IsYukuOzeti> gunlukAnaliz = analizeService.getGunlukIsYukuAnalizi(tarih);
 
         if (detayliAnaliz) {
-            // Saatlik hemşire ihtiyacı analizi ekle
-            // Sınıfın tam yolu belirtilerek hata giderildi.
             List<HemsireIhtiyaciHesaplamaService.SaatlikHemsireIhtiyaci> saatlikHemsireIhtiyaci =
                     analizeService.getSaatlikHemsireIhtiyaci(tarih);
-
-            // Yoğunluk analizi ekle
             List<YogunlukAnaliziDTO> yogunlukAnalizi =
                     analizeService.getYogunlukAnalizi(tarih, tarih.withHour(23).withMinute(59).withSecond(59));
 
             if ("EXCEL".equalsIgnoreCase(rapor.getFormat())) {
-                ExcelExporter.exportDetayliGunlukRapor(gunlukAnaliz, saatlikHemsireIhtiyaci,
-                        yogunlukAnalizi, dosyaYolu);
+                ExcelExporter.exportDetayliGunlukRapor(gunlukAnaliz, saatlikHemsireIhtiyaci, yogunlukAnalizi, dosyaYolu);
             } else if ("PDF".equalsIgnoreCase(rapor.getFormat())) {
-                PDFExporter.exportDetayliGunlukRapor(gunlukAnaliz, saatlikHemsireIhtiyaci,
-                        yogunlukAnalizi, dosyaYolu);
+                PDFExporter.exportDetayliGunlukRapor(gunlukAnaliz, saatlikHemsireIhtiyaci, yogunlukAnalizi, dosyaYolu);
             }
         } else {
-            // Standart günlük rapor
             if ("EXCEL".equalsIgnoreCase(rapor.getFormat())) {
                 ExcelExporter.exportIsYukuOzeti(gunlukAnaliz, dosyaYolu);
             } else if ("PDF".equalsIgnoreCase(rapor.getFormat())) {
@@ -203,20 +168,14 @@ public class RaporService {
         }
     }
 
-    /**
-     * Haftalık rapor oluşturur
-     */
     private void generateHaftalikRapor(Rapor rapor, LocalDateTime baslangic, LocalDateTime bitis,
                                        String dosyaYolu, boolean detayliAnaliz) throws SQLException, IOException {
 
-        // Gelişmiş hemşire ihtiyaç analizi kullan
         List<HemsireIhtiyaci> hemsireAnaliziHaftalik =
                 hemsireHesaplamaService.hesaplaDetayliHemsireIhtiyaci(baslangic, bitis);
 
         if (detayliAnaliz) {
-            // Yoğunluk analizi ekle
-            List<YogunlukAnaliziDTO> yogunlukAnalizi =
-                    analizeService.getYogunlukAnalizi(baslangic, bitis);
+            List<YogunlukAnaliziDTO> yogunlukAnalizi = analizeService.getYogunlukAnalizi(baslangic, bitis);
 
             if ("EXCEL".equalsIgnoreCase(rapor.getFormat())) {
                 ExcelExporter.exportDetayliHemsireRaporu(hemsireAnaliziHaftalik, yogunlukAnalizi, dosyaYolu);
@@ -224,7 +183,6 @@ public class RaporService {
                 PDFExporter.exportDetayliHemsireRaporu(hemsireAnaliziHaftalik, yogunlukAnalizi, dosyaYolu);
             }
         } else {
-            // Standart haftalık rapor
             if ("EXCEL".equalsIgnoreCase(rapor.getFormat())) {
                 ExcelExporter.exportHemsireIhtiyaci(hemsireAnaliziHaftalik, dosyaYolu);
             } else if ("PDF".equalsIgnoreCase(rapor.getFormat())) {
@@ -233,20 +191,14 @@ public class RaporService {
         }
     }
 
-    /**
-     * Aylık rapor oluşturur
-     */
     private void generateAylikRapor(Rapor rapor, LocalDateTime baslangic, LocalDateTime bitis,
                                     String dosyaYolu, boolean detayliAnaliz) throws SQLException, IOException {
 
-        // Gelişmiş hemşire ihtiyaç analizi kullan
         List<HemsireIhtiyaci> hemsireAnaliziAylik =
                 hemsireHesaplamaService.hesaplaDetayliHemsireIhtiyaci(baslangic, bitis);
 
         if (detayliAnaliz) {
-            // Aylık trend analizi ekle
-            List<YogunlukAnaliziDTO> yogunlukAnalizi =
-                    analizeService.getYogunlukAnalizi(baslangic, bitis);
+            List<YogunlukAnaliziDTO> yogunlukAnalizi = analizeService.getYogunlukAnalizi(baslangic, bitis);
 
             if ("EXCEL".equalsIgnoreCase(rapor.getFormat())) {
                 ExcelExporter.exportDetayliAylikRapor(hemsireAnaliziAylik, yogunlukAnalizi, dosyaYolu);
@@ -254,7 +206,6 @@ public class RaporService {
                 PDFExporter.exportDetayliAylikRapor(hemsireAnaliziAylik, yogunlukAnalizi, dosyaYolu);
             }
         } else {
-            // Standart aylık rapor
             if ("EXCEL".equalsIgnoreCase(rapor.getFormat())) {
                 ExcelExporter.exportHemsireIhtiyaci(hemsireAnaliziAylik, dosyaYolu);
             } else if ("PDF".equalsIgnoreCase(rapor.getFormat())) {
@@ -263,33 +214,22 @@ public class RaporService {
         }
     }
 
-    /**
-     * Özel tarih aralığı raporu oluşturur
-     */
     private void generateOzelRapor(Rapor rapor, LocalDateTime baslangic, LocalDateTime bitis,
                                    String dosyaYolu, boolean detayliAnaliz) throws SQLException, IOException {
 
-        // Hem iş yükü hem de hemşire ihtiyaç analizi yap
         List<HemsireIhtiyaci> hemsireIhtiyaciOzel =
                 hemsireHesaplamaService.hesaplaDetayliHemsireIhtiyaci(baslangic, bitis);
 
         if (detayliAnaliz) {
-            // Kapsamlı analiz - her gün için iş yükü ve yoğunluk
-            List<YogunlukAnaliziDTO> yogunlukAnalizi =
-                    analizeService.getYogunlukAnalizi(baslangic, bitis);
-
-            // İlk gün için detaylı saatlik analiz
+            List<YogunlukAnaliziDTO> yogunlukAnalizi = analizeService.getYogunlukAnalizi(baslangic, bitis);
             List<IsYukuOzeti> ilkGunAnaliz = analizeService.getGunlukIsYukuAnalizi(baslangic);
 
             if ("EXCEL".equalsIgnoreCase(rapor.getFormat())) {
-                ExcelExporter.exportKapsamliOzelRapor(hemsireIhtiyaciOzel, yogunlukAnalizi,
-                        ilkGunAnaliz, dosyaYolu);
+                ExcelExporter.exportKapsamliOzelRapor(hemsireIhtiyaciOzel, yogunlukAnalizi, ilkGunAnaliz, dosyaYolu);
             } else if ("PDF".equalsIgnoreCase(rapor.getFormat())) {
-                PDFExporter.exportKapsamliOzelRapor(hemsireIhtiyaciOzel, yogunlukAnalizi,
-                        ilkGunAnaliz, dosyaYolu);
+                PDFExporter.exportKapsamliOzelRapor(hemsireIhtiyaciOzel, yogunlukAnalizi, ilkGunAnaliz, dosyaYolu);
             }
         } else {
-            // Standart özel rapor
             if ("EXCEL".equalsIgnoreCase(rapor.getFormat())) {
                 ExcelExporter.exportHemsireIhtiyaci(hemsireIhtiyaciOzel, dosyaYolu);
             } else if ("PDF".equalsIgnoreCase(rapor.getFormat())) {
@@ -302,24 +242,18 @@ public class RaporService {
         String prefix = rapor.getRaporTipi().toLowerCase() + "_rapor_";
         String tarihStr = tarih.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
         String extension = "pdf".equals(rapor.getFormat().toLowerCase()) ? ".pdf" : ".xlsx";
-
         return prefix + tarihStr + "_" + System.currentTimeMillis() + extension;
     }
 
-    /**
-     * Belirli bir kullanıcıya ait raporları getirir.
-     */
     public List<Rapor> getKullaniciRaporlari(int kullaniciId) throws SQLException {
         return raporDAO.findByKullaniciId(kullaniciId);
     }
 
-    // Rapor durumlarına göre filtrele
     public List<Rapor> getFilteredRaporlar(int kullaniciId, String durum, String tip, String format)
             throws SQLException {
         return raporDAO.findFiltered(kullaniciId, durum, tip, format);
     }
 
-    // Rapor dosyasını getir
     public File getRaporDosyasi(int raporId, int kullaniciId) throws SQLException {
         Rapor rapor = raporDAO.findById(raporId);
 
@@ -343,7 +277,6 @@ public class RaporService {
         return dosya;
     }
 
-    // Raporu sil
     public boolean deleteRapor(int raporId, int kullaniciId) throws SQLException {
         Rapor rapor = raporDAO.findById(raporId);
 
@@ -355,7 +288,6 @@ public class RaporService {
             throw new SecurityException("Bu raporu silme yetkiniz yok");
         }
 
-        // Dosyayı sil
         if (rapor.getDosyaYolu() != null) {
             File dosya = new File(rapor.getDosyaYolu());
             if (dosya.exists()) {
@@ -363,11 +295,9 @@ public class RaporService {
             }
         }
 
-        // Veritabanından sil
         return raporDAO.delete(raporId);
     }
 
-    // Raporu yeniden oluştur
     public CompletableFuture<Rapor> retryRapor(int raporId, int kullaniciId) throws SQLException {
         Rapor rapor = raporDAO.findById(raporId);
 
@@ -379,7 +309,6 @@ public class RaporService {
             throw new SecurityException("Bu raporu yeniden oluşturma yetkiniz yok");
         }
 
-        // Eski dosyayı sil
         if (rapor.getDosyaYolu() != null) {
             File eskiDosya = new File(rapor.getDosyaYolu());
             if (eskiDosya.exists()) {
@@ -387,27 +316,20 @@ public class RaporService {
             }
         }
 
-        // java.sql.Timestamp kullanarak zaman bilgisini koruyarak dönüşüm yapıldı
-        // Not: Rapor modelindeki baslangicTarihi ve bitisTarihi alanlarının
-        // java.sql.Timestamp tipi olduğu varsayılmıştır.
         LocalDateTime baslangic = ((Timestamp) rapor.getBaslangicTarihi()).toLocalDateTime();
         LocalDateTime bitis = ((Timestamp) rapor.getBitisTarihi()).toLocalDateTime();
-
-        // Detaylı analiz bilgisini açıklamadan çıkar
         boolean detayliAnaliz = rapor.getAciklama() != null && rapor.getAciklama().contains("Detaylı analiz");
 
         return createRaporAsync(rapor.getRaporAdi(), rapor.getRaporTipi(),
                 rapor.getFormat(), baslangic, bitis, kullaniciId, detayliAnaliz);
     }
 
-    // Service'i kapat
     public void shutdown() {
         if (executorService != null) {
             executorService.shutdown();
         }
     }
 
-    // Rapor istatistikleri
     public RaporIstatistikleri getRaporIstatistikleri(int kullaniciId) throws SQLException {
         List<Rapor> raporlar = getKullaniciRaporlari(kullaniciId);
 
@@ -435,7 +357,6 @@ public class RaporService {
         return new RaporIstatistikleri(toplam, hazir, olusturuluyor, hata, toplamBoyut);
     }
 
-    // İstatistik sınıfı
     public static class RaporIstatistikleri {
         public final int toplam;
         public final int hazir;

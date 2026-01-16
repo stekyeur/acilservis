@@ -2,7 +2,22 @@ package com.hospital.model;
 
 import java.time.LocalDateTime;
 
+/**
+ * Birim Model
+ *
+ * Hastane/acil servis birimlerini temsil eden entity sınıfı.
+ * Her birim belirli bir kapasiteye sahiptir ve aktif/pasif durumda olabilir.
+ *
+ * Alanlar:
+ * - id: Benzersiz birim kimliği
+ * - birimAdi: Birim adı (örn: "Acil Servis", "Yoğun Bakım")
+ * - aciklama: Birim hakkında ek bilgi
+ * - kapasite: Birimin hasta kapasitesi
+ * - aktif: Birim aktif mi
+ * - createdAt/updatedAt: Oluşturma ve güncelleme tarihleri
+ */
 public class Birim {
+
     private int id;
     private String birimAdi;
     private String aciklama;
@@ -11,7 +26,6 @@ public class Birim {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    // Constructors
     public Birim() {}
 
     public Birim(String birimAdi, String aciklama, int kapasite) {
@@ -21,7 +35,6 @@ public class Birim {
         this.aktif = true;
     }
 
-    // Getters and Setters
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
 
@@ -43,9 +56,12 @@ public class Birim {
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 
+    public String getAd() {
+        return birimAdi;
+    }
+
     @Override
     public String toString() {
-        return String.format("Birim{id=%d, birimAdi='%s', kapasite=%d}",
-                id, birimAdi, kapasite);
+        return String.format("Birim{id=%d, birimAdi='%s', kapasite=%d}", id, birimAdi, kapasite);
     }
 }
